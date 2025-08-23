@@ -1,19 +1,6 @@
-// import { initializeApp } from "firebase/app";
-
-// const firebaseConfig = {
-//   apiKey: "AIzaSyB-Wi3wWDan6cOcGTYmiGG9PzeyNWoqqWg",
-//   authDomain: "socilamedialatest.firebaseapp.com",
-//   projectId: "socilamedialatest",
-//   storageBucket: "socilamedialatest.firebasestorage.app",
-//   messagingSenderId: "111998533484",
-//   appId: "1:111998533484:web:519c1f938dd79737a8bd49",
-//   measurementId: "G-PN4K7LS56N",
-// };
-
-// export const app = initializeApp(firebaseConfig);
 
 
-// Import the functions you need from the SDKs you need
+
 import { initializeApp } from "firebase/app";
 import { getAnalytics } from "firebase/analytics";
 // TODO: Add SDKs for Firebase products that you want to use

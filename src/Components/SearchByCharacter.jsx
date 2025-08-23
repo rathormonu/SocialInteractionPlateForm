@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import { collection, getDocs, getFirestore } from "firebase/firestore";
@@ -9,34 +9,47 @@ const db = getFirestore(app);
 function SearchByCharacter() {
   const [input, setInput] = useState("");
   const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    async function fetchAndFilter() {
-      if (input.length >= 1) {
-        try {
-          const usersSnap = await getDocs(collection(db, "users"));
+  const fetchAndFilter = useCallback(async () => {
+    if (input.length >= 1) {
+      setLoading(true);
+      try {
+        const usersSnap = await getDocs(collection(db, "users"));
 
-          const allUsers = usersSnap.docs.map((doc) => ({
-            id: doc.id,
-            ...doc.data(),
-          }));
+        const allUsers = usersSnap.docs.map((doc) => ({
+          id: doc.id,
+          ...doc.data(),
+        }));
 
-          const filtered = allUsers.filter((u) =>
-            u.username.toLowerCase().includes(input.toLowerCase())
-          );
-          setUsers(filtered);
-        } catch (err) {
-          console.error("Error fetching users:", err);
-          setUsers([]);
-        }
-      } else {
+        const filtered = allUsers.filter((u) => {
+          // Check if username exists and matches the search
+          return u.username &&
+            typeof u.username === 'string' &&
+            u.username.toLowerCase().includes(input.toLowerCase());
+        });
+
+        setUsers(filtered);
+      } catch (err) {
+        console.error("Error fetching users:", err);
         setUsers([]);
+      } finally {
+        setLoading(false);
       }
+    } else {
+      setUsers([]);
     }
-
-    fetchAndFilter();
   }, [input]);
+
+  useEffect(() => {
+    // Add debounce to prevent too many requests
+    const timeoutId = setTimeout(() => {
+      fetchAndFilter();
+    }, 300);
+
+    return () => clearTimeout(timeoutId);
+  }, [fetchAndFilter]);
 
   const handleUserClick = (id) => {
     navigate(`/profile/${id}`);
@@ -80,19 +93,34 @@ function SearchByCharacter() {
         z-10
       "
       >
-        {users.length > 0 ? (
+        {loading ? (
+          <div className="px-4 py-2 text-gray-500">Loading...</div>
+        ) : users.length > 0 ? (
           users.map((u) => (
             <div
               key={u.id}
-              onClick={() => handleUserClick(u.uid)}
+              onClick={() => handleUserClick(u.id)}
               className="
                 px-4 py-2
                 hover:bg-blue-50 hover:text-blue-700
                 cursor-pointer
                 text-gray-800
+                flex items-center gap-2
               "
             >
-              {u.username}
+              {u.avatarUrl && (
+                <img
+                  src={u.avatarUrl}
+                  alt={u.username}
+                  className="w-8 h-8 rounded-full"
+                />
+              )}
+              <div>
+                <div className="font-medium">{u.username}</div>
+                {u.email && (
+                  <div className="text-sm text-gray-500">{u.email}</div>
+                )}
+              </div>
             </div>
           ))
         ) : input.length >= 1 ? (

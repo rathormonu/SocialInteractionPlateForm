@@ -1,16 +1,11 @@
+
+
+
 // import React, { useEffect, useState } from "react";
 // import { useParams, Navigate, useNavigate } from "react-router-dom";
 // import { getAuth, onAuthStateChanged } from "firebase/auth";
-// import { updateDoc, arrayUnion } from "firebase/firestore";
-// import {
-//   getFirestore,
-//   collection,
-//   query,
-//   where,
-//   getDocs,
-//   deleteDoc,
-//   doc,
-// } from "firebase/firestore";
+// import { updateDoc, arrayUnion, getDoc, doc, collection, query, where, getDocs, deleteDoc } from "firebase/firestore";
+// import { getFirestore } from "firebase/firestore";
 // import { ToastContainer, toast } from "react-toastify";
 // import "react-toastify/dist/ReactToastify.css";
 // import PostCard from "./PostCard";
@@ -36,98 +31,128 @@
 //     uid: "",
 //   });
 //   const [posts, setPosts] = useState([]);
+//   const [followers, setFollowers] = useState([]);
+//   const [following, setFollowing] = useState([]);
 //   const [isEditingProfile, setIsEditingProfile] = useState(false);
 //   const [loading, setLoading] = useState(true);
 
 //   const navigate = useNavigate();
 
-
+//   // Helper to get Firestore document ID from uid
+//   async function getUserDocIdByUid(uid) {
+//     const usersCol = collection(db, "users");
+//     const q = query(usersCol, where("uid", "==", uid));
+//     const snapshot = await getDocs(q);
+//     if (!snapshot.empty) {
+//       return snapshot.docs[0].id;
+//     }
+//     return null;
+//   }
 
 //   async function handleFollow() {
 //     try {
 //       if (!currentUser || !id) {
-//         toast.error("User not logged in");
+//         toast.error("User not logged in or invalid profile");
 //         return;
 //       }
 
-//       // Reference to logged-in user's document
-//       const loggedInUserRef = doc(db, "users", currentUser.uid);
+//       // Get Firestore doc IDs for both users
+//       const loggedInUserDocId = await getUserDocIdByUid(currentUser.uid);
+//       const profileUserDocId = await getUserDocIdByUid(id);
 
-//       // Reference to the clicked profile's document
-//       const profileUserRef = doc(db, "users", id);
+//       if (!loggedInUserDocId || !profileUserDocId) {
+//         toast.error("User data not found");
+//         return;
+//       }
 
-//       // Add profile UID to logged-in user's following array
+//       const loggedInUserRef = doc(db, "users", loggedInUserDocId);
+//       const profileUserRef = doc(db, "users", profileUserDocId);
+
+//       // Update arrays in Firestore
 //       await updateDoc(loggedInUserRef, {
 //         following: arrayUnion(id),
 //       });
-
-//       // Add logged-in UID to profile user's followers array
 //       await updateDoc(profileUserRef, {
 //         followers: arrayUnion(currentUser.uid),
 //       });
 
+//       // Optionally, update local followers state for instant UI update
+//       // setFollowers((prev) =>
+//       //   prev.includes(currentUser.uid) ? prev : [...prev, currentUser.uid]
+//       // );
+
 //       toast.success("Followed successfully!");
-//       setRefreshKey(k => k + 1); // Refresh profile to update counts
 //     } catch (error) {
 //       console.error("Error in following:", error);
 //       toast.error("Could not follow user");
 //     }
 //   }
 
+//   useEffect(() => {
+//     const unsubscribe = onAuthStateChanged(auth, (user) => {
+//       setCurrentUser(user);
+//     });
+//     return unsubscribe;
+//   }, []);
 
 //   useEffect(() => {
-//     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-//       if (user) {
-//         setCurrentUser(user);
-//         const targetUid = id || user.uid;
-//         try {
-//           const usersCol = collection(db, "users");
-//           const q = query(usersCol, where("uid", "==", targetUid));
-//           const snapshot = await getDocs(q);
-//           if (!snapshot.empty) {
-//             const docSnap = snapshot.docs[0];
-//             setDocId(docSnap.id);
-//             const data = docSnap.data();
-//             setFormData({
-//               username: data.username || user.displayName || "",
-//               firstname: data.firstname || "",
-//               lastname: data.lastname || "",
-//               contact: data.contact || "",
-//               email: data.email || user.email || "",
-//               gender: data.gender || "",
-//               imageURL: data.imageURL || user.photoURL || "",
-//               uid: targetUid,
-//             });
-//           } else {
-//             toast.error("Profile data not found");
-//           }
-//         } catch (err) {
-//           console.error("Error fetching user data:", err);
-//           toast.error("Could not load profile data");
+//     async function fetchProfileData() {
+//       if (!id) {
+//         setLoading(false);
+//         return;
+//       }
+//       try {
+//         // Again get Firestore doc ID for profile user
+//         const profileUserDocId = await getUserDocIdByUid(id);
+//         if (!profileUserDocId) {
+//           toast.error("Profile not found");
+//           setLoading(false);
+//           return;
 //         }
-//       } else {
-//         setCurrentUser(null);
+//         const userRef = doc(db, "users", profileUserDocId);
+//         const userSnap = await getDoc(userRef);
+//         if (userSnap.exists()) {
+//           const data = userSnap.data();
+//           setFollowers(data.followers || []);
+//           setFollowing(data.following || []);
+//           setFormData({
+//             username: data.username || "",
+//             firstname: data.firstname || "",
+//             lastname: data.lastname || "",
+//             contact: data.contact || "",
+//             email: data.email || "",
+//             gender: data.gender || "",
+//             imageURL: data.imageURL || "",
+//             uid: id,
+//           });
+//           setDocId(userSnap.id);
+//         } else {
+//           toast.error("Profile data not found");
+//         }
+//       } catch (err) {
+//         console.error("Error fetching profile data:", err);
+//         toast.error("Could not load profile data");
 //       }
 //       setLoading(false);
-//     });
-//     return () => unsubscribe();
+//     }
+//     fetchProfileData();
 //   }, [id, refreshKey]);
 
 //   useEffect(() => {
-//     if (formData.uid) {
-//       (async () => {
-//         try {
-//           const postsRef = collection(db, "posts");
-//           const q = query(postsRef, where("createdById", "==", formData.uid));
-//           const snap = await getDocs(q);
-//           const arr = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-//           arr.sort((a, b) => b.createdAt.toMillis() - a.createdAt.toMillis());
-//           setPosts(arr);
-//         } catch {
-//           toast.error("Failed to load posts");
-//         }
-//       })();
-//     }
+//     if (!formData.uid) return;
+//     (async () => {
+//       try {
+//         const postsRef = collection(db, "posts");
+//         const q = query(postsRef, where("createdById", "==", formData.uid));
+//         const snap = await getDocs(q);
+//         const arr = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+//         arr.sort((a, b) => b.createdAt.toMillis() - a.createdAt.toMillis());
+//         setPosts(arr);
+//       } catch (err) {
+//         console.error("Error loading posts:", err);
+//         toast.error("Failed to load posts");
+//       }
+//     })();
 //   }, [formData.uid, refreshKey]);
 
 //   const deletePost = async (postId) => {
@@ -135,9 +160,9 @@
 //     try {
 //       await deleteDoc(doc(db, "posts", postId));
 //       toast.success("Post deleted");
-
 //       setPosts(posts.filter((p) => p.id !== postId));
-//     } catch {
+//     } catch (err) {
+//       console.error("Error deleting post:", err);
 //       toast.error("Could not delete");
 //     }
 //   };
@@ -155,6 +180,7 @@
 //   }
 
 //   const isOwnProfile = currentUser.uid === id;
+//   const isFollowing = following.includes(currentUser.uid) || following.includes(id);
 
 //   if (isEditingProfile) {
 //     return (
@@ -173,7 +199,7 @@
 //     <div className="min-h-screen bg-gray-50 overflow-hidden">
 //       <div className="max-w-5xl mx-auto px-4 py-8 h-screen">
 //         <div className="bg-white rounded-xl shadow-md overflow-hidden">
-//           <div className=" sticky top-0 z-10 bg-white shadow h-48 bg-gradient-to-r from-blue-400 to-purple-500 ">
+//           <div className="sticky top-0 z-10 bg-white shadow h-48 bg-gradient-to-r from-blue-400 to-purple-500 ">
 //             <div className="max-w-5xl mx-auto px-4 py-4 flex">
 //               <button
 //                 onClick={() => navigate("/")}
@@ -209,15 +235,18 @@
 //                 >
 //                   Edit Profile
 //                 </button>
-//               ) : null}
-//               {!isOwnProfile ? (
+//               ) : (
 //                 <button
-//                   onClick={() => handleFollow}
-//                   className="px-6 py-2.5 bg-blue-500 text-white font-medium rounded-lg hover:bg-blue-600 transition-colors focus:ring-2 focus:ring-blue-300 focus:ring-offset-2"
+//                   onClick={() => handleFollow()}
+//                   disabled={isFollowing}
+//                   className={`px-6 py-2.5 font-medium rounded-lg transition-colors focus:ring-2 focus:ring-blue-300 focus:ring-offset-2 ${isFollowing
+//                     ? "bg-gray-400 cursor-not-allowed text-white"
+//                     : "bg-blue-500 text-white hover:bg-blue-600"
+//                     }`}
 //                 >
-//                   Follow
+//                   {isFollowing ? "Following" : "Follow"}
 //                 </button>
-//               ) : null}
+//               )}
 //             </div>
 //             <div className="flex space-x-8 border-b border-gray-200 pb-4 mb-6">
 //               <div className="text-center">
@@ -291,18 +320,12 @@
 // }
 
 
+
 import React, { useEffect, useState } from "react";
 import { useParams, Navigate, useNavigate } from "react-router-dom";
 import { getAuth, onAuthStateChanged } from "firebase/auth";
-import { updateDoc, arrayUnion, getDoc, doc } from "firebase/firestore";
-import {
-  getFirestore,
-  collection,
-  query,
-  where,
-  getDocs,
-  deleteDoc,
-} from "firebase/firestore";
+import { updateDoc, arrayUnion, getDoc, doc, collection, query, where, getDocs, deleteDoc } from "firebase/firestore";
+import { getFirestore } from "firebase/firestore";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import PostCard from "./PostCard";
@@ -330,22 +353,41 @@ export default function Profile() {
   const [posts, setPosts] = useState([]);
   const [followers, setFollowers] = useState([]);
   const [following, setFollowing] = useState([]);
+  const [myFollowing, setMyFollowing] = useState([]);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const navigate = useNavigate();
 
+  // Helper to get Firestore document ID from uid
+  async function getUserDocIdByUid(uid) {
+    const usersCol = collection(db, "users");
+    const q = query(usersCol, where("uid", "==", uid));
+    const snapshot = await getDocs(q);
+    if (!snapshot.empty) {
+      return snapshot.docs[0].id;
+    }
+    return null;
+  }
+
   async function handleFollow() {
     try {
       if (!currentUser || !id) {
-        toast.error("User not logged in");
+        toast.error("User not logged in or invalid profile");
         return;
       }
+      // Get Firestore doc IDs for both users
+      const loggedInUserDocId = await getUserDocIdByUid(currentUser.uid);
+      const profileUserDocId = await getUserDocIdByUid(id);
 
-      const loggedInUserRef = doc(db, "users", currentUser.uid);
-      const profileUserRef = doc(db, "users", id);
+      if (!loggedInUserDocId || !profileUserDocId) {
+        toast.error("User data not found");
+        return;
+      }
+      const loggedInUserRef = doc(db, "users", loggedInUserDocId);
+      const profileUserRef = doc(db, "users", profileUserDocId);
 
-      // Update Firestore
+      // Update arrays in Firestore
       await updateDoc(loggedInUserRef, {
         following: arrayUnion(id),
       });
@@ -353,9 +395,8 @@ export default function Profile() {
         followers: arrayUnion(currentUser.uid),
       });
 
-      // Update state instantly
-      setFollowing((prev) => [...prev, id]);
-      setFollowers((prev) => [...prev, currentUser.uid]);
+      // After following, refresh both profile followers and your own following
+      setRefreshKey((k) => k + 1);
 
       toast.success("Followed successfully!");
     } catch (error) {
@@ -365,61 +406,87 @@ export default function Profile() {
   }
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (user) {
-        setCurrentUser(user);
-        const targetUid = id || user.uid;
-        try {
-          const usersCol = collection(db, "users");
-          const q = query(usersCol, where("uid", "==", targetUid));
-          const snapshot = await getDocs(q);
-          if (!snapshot.empty) {
-            const docSnap = snapshot.docs[0];
-            setDocId(docSnap.id);
-            const data = docSnap.data();
-            setFormData({
-              username: data.username || user.displayName || "",
-              firstname: data.firstname || "",
-              lastname: data.lastname || "",
-              contact: data.contact || "",
-              email: data.email || user.email || "",
-              gender: data.gender || "",
-              imageURL: data.imageURL || user.photoURL || "",
-              uid: targetUid,
-            });
-            setFollowers(data.followers || []);
-            setFollowing(data.following || []);
-          } else {
-            toast.error("Profile data not found");
-          }
-        } catch (err) {
-          console.error("Error fetching user data:", err);
-          toast.error("Could not load profile data");
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setCurrentUser(user);
+    });
+    return unsubscribe;
+  }, []);
+
+  // Fetch the viewed profile's data
+  useEffect(() => {
+    async function fetchProfileData() {
+      if (!id) {
+        setLoading(false);
+        return;
+      }
+      try {
+        const profileUserDocId = await getUserDocIdByUid(id);
+        if (!profileUserDocId) {
+          toast.error("Profile not found");
+          setLoading(false);
+          return;
         }
-      } else {
-        setCurrentUser(null);
+        const userRef = doc(db, "users", profileUserDocId);
+        const userSnap = await getDoc(userRef);
+        if (userSnap.exists()) {
+          const data = userSnap.data();
+          setFollowers(data.followers || []);
+          setFollowing(data.following || []);
+          setFormData({
+            username: data.username || "",
+            firstname: data.firstname || "",
+            lastname: data.lastname || "",
+            contact: data.contact || "",
+            email: data.email || "",
+            gender: data.gender || "",
+            imageURL: data.imageURL || "",
+            uid: id,
+          });
+          setDocId(userSnap.id);
+        } else {
+          toast.error("Profile data not found");
+        }
+      } catch (err) {
+        console.error("Error fetching profile data:", err);
+        toast.error("Could not load profile data");
       }
       setLoading(false);
-    });
-    return () => unsubscribe();
+    }
+    fetchProfileData();
   }, [id, refreshKey]);
 
+  // Fetch posts for profile
   useEffect(() => {
-    if (formData.uid) {
-      (async () => {
-        try {
-          const postsRef = collection(db, "posts");
-          const q = query(postsRef, where("createdById", "==", formData.uid));
-          const snap = await getDocs(q);
-          const arr = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-          arr.sort((a, b) => b.createdAt.toMillis() - a.createdAt.toMillis());
-          setPosts(arr);
-        } catch {
-          toast.error("Failed to load posts");
-        }
-      })();
-    }
+    if (!formData.uid) return;
+    (async () => {
+      try {
+        const postsRef = collection(db, "posts");
+        const q = query(postsRef, where("createdById", "==", formData.uid));
+        const snap = await getDocs(q);
+        const arr = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        arr.sort((a, b) => b.createdAt.toMillis() - a.createdAt.toMillis());
+        setPosts(arr);
+      } catch (err) {
+        console.error("Error loading posts:", err);
+        toast.error("Failed to load posts");
+      }
+    })();
   }, [formData.uid, refreshKey]);
+
+  // Fetch logged-in user's following array
+  useEffect(() => {
+    if (!currentUser) return;
+    (async () => {
+      const myDocId = await getUserDocIdByUid(currentUser.uid);
+      if (myDocId) {
+        const myDocSnap = await getDoc(doc(db, "users", myDocId));
+        if (myDocSnap.exists()) {
+          const data = myDocSnap.data();
+          setMyFollowing(data.following || []);
+        }
+      }
+    })();
+  }, [currentUser, refreshKey]);
 
   const deletePost = async (postId) => {
     if (!window.confirm("Delete this post?")) return;
@@ -427,7 +494,8 @@ export default function Profile() {
       await deleteDoc(doc(db, "posts", postId));
       toast.success("Post deleted");
       setPosts(posts.filter((p) => p.id !== postId));
-    } catch {
+    } catch (err) {
+      console.error("Error deleting post:", err);
       toast.error("Could not delete");
     }
   };
@@ -445,6 +513,8 @@ export default function Profile() {
   }
 
   const isOwnProfile = currentUser.uid === id;
+  // Use logged-in user's following array to determine following status
+  const isFollowing = myFollowing.includes(id);
 
   if (isEditingProfile) {
     return (
@@ -501,10 +571,15 @@ export default function Profile() {
                 </button>
               ) : (
                 <button
-                  onClick={() => handleFollow()}
-                  className="px-6 py-2.5 bg-blue-500 text-white font-medium rounded-lg hover:bg-blue-600 transition-colors focus:ring-2 focus:ring-blue-300 focus:ring-offset-2"
+                  onClick={handleFollow}
+                  disabled={isFollowing}
+                  className={`px-6 py-2.5 font-medium rounded-lg transition-colors focus:ring-2 focus:ring-blue-300 focus:ring-offset-2 ${
+                    isFollowing
+                      ? "bg-gray-400 cursor-not-allowed text-white"
+                      : "bg-blue-500 text-white hover:bg-blue-600"
+                  }`}
                 >
-                  Follow
+                  {isFollowing ? "Following" : "Follow"}
                 </button>
               )}
             </div>

@@ -1,3 +1,5 @@
+
+
 import {
   getFirestore,
   getDocs,
@@ -8,11 +10,12 @@ import {
   orderBy,
   onSnapshot,
   addDoc,
-  serverTimestamp
+  serverTimestamp,
 } from "firebase/firestore";
 import { app } from "../Firebase";
-import { useEffect, useState, useContext, useRef } from "react";
+import { useEffect, useState, useContext } from "react";
 import { usercontext } from "./UserContext";
+import ChatWindow from "./ChatWindow.jsx";
 
 function AllUsers() {
   const db = getFirestore(app);
@@ -23,7 +26,6 @@ function AllUsers() {
   const [selectedUser, setSelectedUser] = useState(null);
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState("");
-  const dummy = useRef();
 
   // Fetch all users once
   useEffect(() => {
@@ -59,7 +61,6 @@ function AllUsers() {
       const loggedInUserDoc = doc(db, "users", user.uid);
       const clickedUserDoc = doc(db, "users", clickedUser.uid);
 
-      // Use setDoc with merge:true to avoid "No document to update" errors
       await setDoc(
         loggedInUserDoc,
         { chat: { [clickedUser.uid]: [] } },
@@ -87,11 +88,10 @@ function AllUsers() {
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const msgs = snapshot.docs.map((doc) => ({
-        id: doc.uid,
+        id: doc.id,
         ...doc.data(),
       }));
       setMessages(msgs);
-      dummy.current?.scrollIntoView({ behavior: "smooth" });
     });
 
     return () => unsubscribe();
@@ -100,108 +100,65 @@ function AllUsers() {
   // Send a message
   const handleSendMessage = async (e) => {
     e.preventDefault();
-    if (!newMessage.trim() || !selectedUser) return;
+    if (!selectedUser || !user) {
+      console.error("No selected user or logged-in user");
+      return;
+    }
+    const trimmed = newMessage.trim();
+    if (!trimmed || trimmed.length === 1) return; // block empty/single-char
 
-    const chatId = getChatId(user.uid, selectedUser.uid);
-    const messagesRef = collection(db, "chats", chatId, "messages");
+    try {
+      const chatId = getChatId(user.uid, selectedUser.uid);
+      const messagesRef = collection(db, "chats", chatId, "messages");
 
-    await addDoc(messagesRef, {
-      text: newMessage,
-      senderId: user.uid,
-      senderName: user.username || user.displayName,
-      createdAt: serverTimestamp(),
-    });
+      // Clear input first for better UX
+      setNewMessage("");
 
-    setNewMessage("");
+      const messageData = {
+        text: trimmed,
+        senderId: user.uid,
+        senderName: user.username || user.displayName || user.email,
+        createdAt: serverTimestamp(),
+      };
+
+      // Update both users' chat metadata
+      const loggedInUserRef = doc(db, "users", user.uid);
+      const selectedUserRef = doc(db, "users", selectedUser.uid);
+
+      await Promise.all([
+        // Add the message to the chat collection
+        addDoc(messagesRef, messageData),
+
+        // Update sender's chat metadata
+        setDoc(loggedInUserRef, {
+          chats: {
+            [chatId]: {
+              lastMessage: trimmed,
+              lastMessageTime: serverTimestamp(),
+              with: selectedUser.uid
+            }
+          }
+        }, { merge: true }),
+
+        // Update recipient's chat metadata
+        setDoc(selectedUserRef, {
+          chats: {
+            [chatId]: {
+              lastMessage: trimmed,
+              lastMessageTime: serverTimestamp(),
+              with: user.uid
+            }
+          }
+        }, { merge: true })
+      ]);
+
+      console.log('Message sent successfully');
+    } catch (error) {
+      console.error("Error sending message:", error);
+      setNewMessage(trimmed); // Restore the message if sending failed
+      throw error; // Re-throw to handle in the UI if needed
+    }
   };
-
-  // Chat UI
-  const ChatWindow = () =>
-    selectedUser && (
-      <div className="mt-6 border-t pt-4">
-        <div className="flex items-center justify-between mb-2">
-          <h3 className="font-bold">
-            Chat with {selectedUser.username || selectedUser.email}
-          </h3>
-          <button
-            onClick={() => setSelectedUser(null)}
-            className="text-sm text-blue-500 hover:underline"
-          >
-            ← Back
-          </button>
-        </div>
-        <div
-          style={{
-            height: "300px",
-            overflowY: "auto",
-            border: "1px solid #ccc",
-            padding: "10px",
-            borderRadius: "8px",
-            marginBottom: "10px",
-          }}
-        >
-          {messages.map((msg) => (
-            <div
-              key={msg.uid}
-              style={{
-                textAlign: msg.senderId === user.uid ? "right" : "left",
-                marginBottom: "8px",
-              }}
-            >
-              <div
-                style={{
-                  display: "inline-block",
-                  backgroundColor:
-                    msg.senderId === user.uid ? "#DCF8C6" : "#FFF",
-                  padding: "8px 12px",
-                  borderRadius: 20,
-                  maxWidth: "75%",
-                }}
-              >
-                <div style={{ fontSize: 12, color: "#555" }}>
-                  {msg.senderName}
-                </div>
-                <div>{msg.text}</div>
-                {/* Optional: Show timestamp */}
-                {msg.createdAt && (
-                  <div style={{ fontSize: 10, color: "#888", marginTop: 2 }}>
-                    {msg.createdAt?.toDate
-                      ? msg.createdAt.toDate().toLocaleTimeString()
-                      : ""}
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-          <div ref={dummy}></div>
-        </div>
-        <form onSubmit={handleSendMessage} style={{ display: "flex", gap: "8px" }}>
-          <input
-            value={newMessage}
-            onChange={(e) => setNewMessage(e.target.value)}
-            placeholder="Type your message..."
-            style={{
-              flexGrow: 1,
-              padding: "8px 12px",
-              borderRadius: "20px",
-              border: "1px solid #ccc",
-            }}
-          />
-          <button
-            type="submit"
-            style={{
-              padding: "8px 16px",
-              borderRadius: "20px",
-              backgroundColor: "#4a90e2",
-              color: "white",
-              border: "none",
-            }}
-          >
-            Send
-          </button>
-        </form>
-      </div>
-    );
 
   return (
     <div className="max-w-2xl mx-auto mt-8 p-6 bg-white dark:bg-gray-800 rounded-xl shadow-md">
@@ -211,7 +168,11 @@ function AllUsers() {
       {!selectedUser && (
         <ul className="divide-y divide-gray-200 dark:divide-gray-700">
           {users
-            .filter(userItem => userItem.uid !== user.uid) // <-- Filter out logged-in user
+            .filter((userItem) =>
+              userItem.uid !== user.uid &&
+              userItem.username &&
+              userItem.username.trim() !== ""
+            )
             .map((userItem) => (
               <li
                 key={userItem.uid}
@@ -224,15 +185,16 @@ function AllUsers() {
                     src={userItem.avatarUrl}
                     alt={userItem.username}
                   />
-                ) : (
-                  <div className="h-10 w-10 rounded-full bg-blue-400 flex items-center justify-center">
-                    <span className="text-white font-bold text-lg">
-                      {userItem.username
-                        ? userItem.username.charAt(0).toUpperCase()
-                        : "U"}
-                    </span>
-                  </div>
-                )}
+                )
+                  : (
+                    <div className="h-10 w-10 rounded-full bg-blue-400 flex items-center justify-center">
+                      <span className="text-white font-bold text-lg">
+                        {userItem.username
+                          ? userItem.username.charAt(0).toUpperCase()
+                          : ""}
+                      </span>
+                    </div>
+                  )}
                 <div className="flex-1">
                   <span className="text-lg font-semibold text-gray-900 dark:text-gray-100">
                     {userItem.username}
@@ -245,15 +207,29 @@ function AllUsers() {
                 </div>
               </li>
             ))}
-          {users.filter(userItem => userItem.uid !== user.uid).length === 0 && (
-            <li className="py-8 text-center text-gray-500 dark:text-gray-400">
-              No other users found.
-            </li>
-          )}
+          {users.filter((userItem) =>
+            userItem.uid !== user.uid &&
+            userItem.username &&
+            userItem.username.trim() !== ""
+          ).length === 0 && (
+              <div className="text-center text-gray-500 dark:text-gray-400 py-8">
+                No users found.
+              </div>
+            )}
         </ul>
       )}
 
-      {selectedUser && <ChatWindow />}
+      {selectedUser && (
+        <ChatWindow
+          selectedUser={selectedUser}
+          user={user}
+          messages={messages}
+          newMessage={newMessage}
+          setNewMessage={setNewMessage}
+          handleSendMessage={handleSendMessage}
+          setSelectedUser={setSelectedUser}
+        />
+      )}
     </div>
   );
 }

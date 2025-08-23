@@ -141,9 +141,8 @@ function PostCard({
         <div className="flex items-center space-x-4">
           <button
             onClick={handleLike}
-            className={`flex items-center focus:outline-none ${
-              isLiked ? "text-red-500" : "text-gray-500 hover:text-red-500"
-            }`}
+            className={`flex items-center focus:outline-none ${isLiked ? "text-red-500" : "text-gray-500 hover:text-red-500"
+              }`}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -172,20 +171,7 @@ function PostCard({
             </svg>
             <span className="text-sm font-medium">{comments.length}</span>
           </button>
-          <button
-            onClick={handleShare}
-            className="flex items-center text-gray-500 hover:text-green-500 focus:outline-none"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              className="h-5 w-5 mr-1"
-              fill="currentColor"
-              viewBox="0 0 20 20"
-            >
-              <path d="M15 8a3 3 0 00-2.4 1.2l-5.5-2.4A3 3 0 004 5a3 3 0 00-.7 5.9l5.6 2.4a3 3 0 100 2.2l-5.6 2.4A3 3 0 104 15a3 3 0 002.4-1.2l5.5-2.4a3 3 0 100-2.2l5.5-2.4A3 3 0 1015 8z" />
-            </svg>
-            <span className="text-sm font-medium">Share</span>
-          </button>
+
         </div>
       </div>
 
@@ -224,13 +210,13 @@ function PostCard({
               </div>
               {(currentUser?.displayName === c.user ||
                 currentUser?.email === c.user) && (
-                <button
-                  onClick={() => handleDeleteComment(c)}
-                  className="text-red-500 hover:text-red-700 focus:outline-none text-sm"
-                >
-                  Delete
-                </button>
-              )}
+                  <button
+                    onClick={() => handleDeleteComment(c)}
+                    className="text-red-500 hover:text-red-700 focus:outline-none text-sm"
+                  >
+                    Delete
+                  </button>
+                )}
             </div>
           ))}
           <div className="flex space-x-2">
